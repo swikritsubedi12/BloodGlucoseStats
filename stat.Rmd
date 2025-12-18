@@ -1,0 +1,515 @@
+```{r}
+#Libraries used
+#install.packages("matlib")
+#install.packages("ggplot2")
+#install.packages("rsample")
+#install.packages("corrplot")
+#install.packages("gridExtra")
+#install.packages("tidyr")
+```
+
+```{r}
+library(matlib)
+library(ggplot2)
+library(rsample)
+library(corrplot)
+library(patchwork)   
+library(cowplot)     
+library(RColorBrewer)
+library(gridExtra)
+library(tidyr)
+```
+
+
+```{r}
+filename <- "data.csv"
+data <- read.csv(filename)
+head(data)
+```
+#Task 1- Preliminary data analysis
+```{r}
+#Checking missing values
+missing_values=colSums(is.na(data))
+print(missing_values)
+```
+```{r}
+#checking the distribution plot of hr_mean
+x <- data$hr_mean
+
+# Histogram
+hist(x,
+     probability = TRUE,   # important for density
+     col = "lightblue",
+     border = "white",
+     main = "Histogram with Density Line",
+     xlab = "Values")
+
+# Density line
+lines(density(x, na.rm = TRUE),
+      col = "red",
+      lwd = 2)
+
+```
+
+```{r}
+# Fill missing hr_mean with median
+data$hr_mean[is.na(data$hr_mean)] <- median(data$hr_mean, na.rm = TRUE)
+print(colSums(is.na(data)))
+```
+#Task 1.1- Time series plots (of input and output signal)  
+```{r}
+# Fix column name
+colnames(data)[7] <- "bg.1.00"
+
+# Add time index
+data$time_index <- 1:nrow(data)
+
+```
+
+```{r}
+pal <- brewer.pal(8, "Set2")
+
+p1 <- ggplot(data, aes(x = time_index, y = bg_mean)) +
+  geom_line(size = 0.6, color = pal[1]) +
+  geom_smooth(method = "loess", se = FALSE, color = scales::muted(pal[1]), linetype = "dashed") +
+  labs(title = "Blood Glucose Mean over time", x = "Index", y = "BG mean (mmol/L)") +
+  theme_classic(base_size = 12)
+
+p2 <- ggplot(data, aes(x = time_index, y = bg.1.00)) +
+  geom_line(size = 0.6, color = pal[2]) +
+  geom_ribbon(aes(ymin = bg.1.00 - 0.3, ymax = bg.1.00 + 0.3), alpha = 0.05, fill = pal[2]) +
+  labs(title = "Target: BG +1:00", x = "Index", y = "BG +1:00 (mmol/L)") +
+  theme_classic(base_size = 12)
+
+p3 <- ggplot(data, aes(x = time_index, y = insulin_sum)) +
+  geom_line(size = 0.6, color = pal[3]) +
+  labs(title = "Insulin sum", x = "Index", y = "Insulin (units)") +
+  theme_classic(base_size = 12)
+
+p4 <- ggplot(data, aes(x = time_index, y = carbs_sum)) +
+  geom_line(size = 0.6, color = pal[4]) +
+  labs(title = "Carbohydrates sum", x = "Index", y = "Carbs (g)") +
+  theme_classic(base_size = 12)
+
+p5 <- ggplot(data, aes(x = time_index, y = hr_mean)) +
+  geom_line(size = 0.6, color = pal[5]) +
+  labs(title = "Heart rate mean", x = "Index", y = "HR (bpm)") +
+  theme_classic(base_size = 12)
+
+p6 <- ggplot(data, aes(x = time_index, y = steps_sum)) +
+  geom_line(size = 0.6, color = pal[6]) +
+  labs(title = "Steps sum", x = "Index", y = "Steps") +
+  theme_classic(base_size = 12)
+
+p7 <- ggplot(data, aes(x = time_index, y = cals_sum)) +
+  geom_line(size = 0.6, color = pal[7]) +
+  labs(title = "Calories sum", x = "Index", y = "Calories") +
+  theme_classic(base_size = 12)
+
+# Display individual plots
+print(p1)
+print(p2)
+print(p3)
+print(p4)
+print(p5)
+print(p6)
+print(p7)
+
+# Combined grid plot
+grid.arrange(p1, p2, p3, p4, p5, p6, p7, ncol = 2)
+```
+
+#Task 1.2- Distribution for each variable 
+```{r}
+make_hist <- function(x, xname, col) {
+  ggplot(data, aes_string(x = xname)) +
+    geom_histogram(aes(y = ..density..), bins = 30, fill = col, alpha = 0.7, color = "grey35") +
+    geom_density(size = 0.9, linetype = "solid") +
+    labs(title = paste("Distribution:", xname), x = xname, y = "Density") +
+    theme_minimal(base_size = 11)
+}
+
+h1 <- make_hist(data$bg_mean, "bg_mean", pal[1])
+h2 <- make_hist(data$insulin_sum, "insulin_sum", pal[3])
+h3 <- make_hist(data$carbs_sum, "carbs_sum", pal[4])
+h4 <- make_hist(data$hr_mean, "hr_mean", pal[5])
+h5 <- make_hist(data$steps_sum, "steps_sum", pal[6])
+h6 <- make_hist(data$cals_sum, "cals_sum", pal[7])
+h7 <- make_hist(data$bg.1.00, "bg.1.00", pal[2])
+
+print(h1)
+print(h2)
+print(h3)
+print(h4)
+print(h5)
+print(h6)
+print(h7)
+
+# Arrange nicely with cowplot
+top_row <- plot_grid(h1, h2, h3, ncol = 3, labels = c("A","B","C"))
+mid_row <- plot_grid(h4, h5, h6, ncol = 3, labels = c("D","E","F"))
+bottom_row <- plot_grid(h7, plot_spacer(), ncol = 2, labels = c("G",""))
+
+final_dist <- plot_grid(top_row, mid_row, bottom_row, ncol = 1, rel_heights = c(1,1,0.6))
+title <- ggdraw() + draw_label("Variable distributions (histogram + density)", fontface='bold', x = 0.5, hjust = 0.5)
+plot_grid(title, final_dist, ncol = 1, rel_heights = c(0.08, 1))
+
+```
+
+#Task 1.3- Correlation and scatter plots (between different combinations of input and output variables)
+```{r}
+vars_for_cor <- data[, c("bg_mean", "insulin_sum", "carbs_sum", "hr_mean", "steps_sum", "cals_sum", "bg.1.00")]
+cor_matrix <- cor(vars_for_cor, use = "complete.obs")
+cat("\nCorrelation Matrix:\n")
+print(round(cor_matrix, 3))
+
+# Correlation plot
+corrplot(cor_matrix, method = "color", type = "upper", 
+         addCoef.col = "black", number.cex = 0.7,
+         tl.col = "black", tl.srt = 45,
+         title = "Correlation Matrix of Variables",
+         mar = c(0, 0, 2, 0))
+
+# Scatter plots with ggplot
+scat_theme <- theme_light(base_size = 11) + theme(panel.grid.major = element_line(size = 0.2))
+s1 <- ggplot(data, aes(x = bg_mean, y = bg.1.00)) +
+  geom_point(alpha = 0.35, size = 1.2, color = pal[1]) +
+  geom_smooth(method = "lm", se = TRUE, fill = scales::alpha(pal[1], 0.2)) +
+  labs(title = "BG mean vs BG +1:00") + scat_theme
+
+s2 <- ggplot(data, aes(x = insulin_sum, y = bg.1.00)) +
+  geom_point(alpha = 0.35, size = 1.2, color = pal[3]) +
+  geom_smooth(method = "lm", se = TRUE, fill = scales::alpha(pal[3], 0.2)) +
+  labs(title = "Insulin vs BG +1:00") + scat_theme
+
+s3 <- ggplot(data, aes(x = carbs_sum, y = bg.1.00)) +
+  geom_point(alpha = 0.35, size = 1.2, color = pal[4]) +
+  geom_smooth(method = "lm", se = TRUE, fill = scales::alpha(pal[4], 0.2)) +
+  labs(title = "Carbs vs BG +1:00") + scat_theme
+
+s4 <- ggplot(data, aes(x = hr_mean, y = bg.1.00)) +
+  geom_point(alpha = 0.35, size = 1.2, color = pal[5]) +
+  geom_smooth(method = "lm", se = TRUE, fill = scales::alpha(pal[5], 0.2)) +
+  labs(title = "HR vs BG +1:00") + scat_theme
+
+s5 <- ggplot(data, aes(x = steps_sum, y = bg.1.00)) +
+  geom_point(alpha = 0.35, size = 1.2, color = pal[6]) +
+  geom_smooth(method = "lm", se = TRUE, fill = scales::alpha(pal[6], 0.2)) +
+  labs(title = "Steps vs BG +1:00") + scat_theme
+
+s6 <- ggplot(data, aes(x = cals_sum, y = bg.1.00)) +
+  geom_point(alpha = 0.35, size = 1.2, color = pal[7]) +
+  geom_smooth(method = "lm", se = TRUE, fill = scales::alpha(pal[7], 0.2)) +
+  labs(title = "Calories vs BG +1:00") + scat_theme
+
+plot_grid(s1, s2, s3, s4, s5, s6, ncol = 3, labels = "AUTO")
+
+```
+#Task 2- Regression – modelling the relationship between gene expressions  
+#Task 2.1, 2.2, 2.3,and 2.4
+```{r}
+colnames(data) <- c("x1", "x2", "x3", "x4", "x5", "x6", "y", "time_index")
+#Task 2.1 Fit models
+m1 <- lm(y ~ I(x1^3) + I(x2^2) + I(x3^2) + x4 + x5 + x6, data = data)
+m2 <- lm(y ~ I(x1^2) + I(x2^2) + I(x3^3) + x4 + x5 + x6, data = data)
+m3 <- lm(y ~ x1 + x2 + x3 + I(x4^2) + x5 + I(x6^2), data = data)
+m4 <- lm(y ~ I(x1^2) + I(x2^2) + I(x3^2) + I(x4^2) + I(x5^2) + I(x6^2), data = data)
+m5 <- lm(y ~ x1 + x2 + x3 + x4 + x5 + x6 + I(x1*x2) + I(x3*x4) + I(x2*x6), data = data)
+
+models <- list(m1, m2, m3, m4, m5)
+
+# Compute metrics and presented using data.frame with rounded numbers
+results <- data.frame(Model = character(), Parameters = integer(), RSS = double(), LogLik = double(), AIC = double(), BIC = double(), stringsAsFactors = FALSE)
+
+for(i in 1:5) {
+  mod <- models[[i]] #Task 2.1
+  rss <- sum(residuals(mod)^2) #Task 2.2
+  n <- nrow(data)
+  sigma2 <- rss / n
+  loglik <- logLik(mod) #Task 2.3
+  results[i,] <- list(paste0("Model ", i), length(coef(mod)), round(rss, 4), round(as.numeric(loglik), 4),
+                      #Task 2.4
+                      round(AIC(mod),4),
+                      round(BIC(mod),4))
+}
+
+print(results)
+best_aic_idx <- which.min(results$AIC)
+best_bic_idx <- which.min(results$BIC)
+best_model <- models[[best_aic_idx]]
+```
+#Task 2.5- Check the distribution of model prediction errors (residuals) for each candidate model. Plot the error distributions and evaluate if those distributions are close to Normal/Gaussian (as the output variable (x5) is subject to additive Gaussian noise), e.g., by using Q-Q plot. 
+```{r}
+par(mfrow = c(2,3))
+for(i in 1:5){
+  qqnorm(residuals(models[[i]]), main = paste("Q-Q Residuals: Model", i))
+  qqline(residuals(models[[i]]), col = "red")
+}
+par(mfrow = c(1,1))
+
+# Detailed diagnostics for chosen best_model
+par(mfrow = c(2,2))
+plot(best_model, main = paste("Diagnostics: Model", best_aic_idx))
+par(mfrow = c(1,1))
+
+```
+
+#Task 2.6- Selecting ‘best’ regression model according to the AIC, BIC and distribution of model residuals
+```{r}
+# Keep best_model
+
+results_long <- pivot_longer(
+  results,
+  cols = c(RSS, AIC, BIC),
+  names_to = "ErrorType",
+  values_to = "ErrorValue"
+)
+
+ggplot(results_long, aes(x = ErrorType, y = ErrorValue, fill = Model)) +
+  geom_bar(stat = "identity", position = position_dodge(width = 0.8)) +
+  theme_minimal() +
+  scale_fill_brewer(palette = "Pastel1") +
+  labs(
+    title = "RSS, AIC, and BIC for All Models",
+    x = "Error Type",
+    y = "Value",
+    fill = "Model"
+  )
+
+
+cat("Best by AIC:", results$Model[best_aic_idx], "\n")
+cat("Best by BIC:", results$Model[best_bic_idx], "\n")
+```
+#Task 2.7  
+```{r}
+set.seed(42)
+# Split the data
+n_rows <- nrow(data)
+train_ind <- sample(seq_len(n_rows), size = floor(0.7 * n_rows))
+train_data <- data[train_ind, ]
+test_data <- data[-train_ind, ]
+
+# Fit the model on training data
+final_model <- lm(formula(best_model), data = train_data)
+
+# Predict on test data with 95% confidence intervals
+pred <- predict(final_model, newdata = test_data, interval = "confidence", level = 0.95)
+
+# Select samples to plot (first 100 or fewer)
+n_plot <- min(100, nrow(test_data))
+plot_idx <- 1:n_plot
+actual <- test_data$y[plot_idx]
+
+# Plot predicted values with error bars
+plot(plot_idx, pred[plot_idx, "fit"], type = "l", lwd = 2, col = "blue",
+     ylim = range(c(actual, pred[plot_idx, "lwr"], pred[plot_idx, "upr"])),
+     main = paste("Model Predictions with 95% CI"),
+     xlab = "Test Sample Index", ylab = "y")
+
+# Error bars
+arrows(plot_idx, pred[plot_idx, "lwr"], plot_idx, pred[plot_idx, "upr"],
+       angle = 90, code = 3, length = 0.04, col = "red")
+
+# Actual values
+points(plot_idx, actual, pch = 16, col = "black", cex = 0.7)
+
+# Legend
+legend("topright",
+       legend = c("Actual", "Predicted", "95% CI"),
+       col = c("black", "blue", "red"),
+       pch = c(16, NA, NA),
+       lty = c(NA, 1, 1),
+       bty = "n")
+
+# Compute test metrics
+test_rss <- sum((test_data$y - pred[,"fit"])^2)
+test_tss <- sum((test_data$y - mean(test_data$y))^2)
+test_r2 <- 1 - (test_rss / test_tss)
+test_rmse <- sqrt(mean((test_data$y - pred[,"fit"])^2))
+cat("Test RSS:", round(test_rss,4), "Test R2:", round(test_r2,4), "Test RMSE:", round(test_rmse,4), "\n")
+```
+
+#Task 3: Approximate Bayesian Computation (ABC)  
+```{r}
+# Extract Model Coefficients
+coefs <- coef(best_model)
+
+cat("\nModel Coefficients:\n")
+print(round(coefs, 6))
+
+# Identify two largest absolute coefficients (excluding intercept)
+coef_abs <- abs(coefs[-1])
+top_idx <- order(coef_abs, decreasing = TRUE)[1:2]
+
+param_names <- names(coefs[-1])[top_idx]
+param_values <- coefs[-1][top_idx]
+
+cat("\n--- Top 2 Parameters (Largest |Coefficient|) ---\n")
+for (i in 1:2) {
+  cat(param_names[i], "=", round(param_values[i], 6), "\n")
+}
+
+# ABC Setup
+n_sims <- 10000
+epsilon <- sum(residuals(best_model)^2) * 1.05   # 5% tolerance
+
+# Uniform prior ranges ±20% around LS estimates
+prior_range <- function(beta) c(beta * 0.8, beta * 1.2)
+
+beta1_est <- param_values[1]
+beta2_est <- param_values[2]
+
+beta1_range <- prior_range(beta1_est)
+beta2_range <- prior_range(beta2_est)
+
+cat("\nABC Settings:\n")
+cat("Simulations:", n_sims, "\n")
+cat("Epsilon:", round(epsilon, 2), "\n")
+cat("Prior range for", param_names[1], ":", round(beta1_range, 5), "\n")
+cat("Prior range for", param_names[2], ":", round(beta2_range, 5), "\n")
+
+# Utility Function to Extract Design Terms
+
+extract_term <- function(name, df) {
+
+  # Interaction term (a*b)
+  if (grepl("\\*", name)) {
+    vars <- strsplit(gsub("I\\(|\\)", "", name), "\\*")[[1]]
+    return(df[[vars[1]]] * df[[vars[2]]])
+  }
+
+  # Polynomial term (x^2, x^3, ...)
+  if (grepl("\\^", name)) {
+    clean <- gsub("I\\(|\\)", "", name)
+    parts <- strsplit(clean, "\\^")[[1]]
+    var <- parts[1]
+    pow <- as.numeric(parts[2])
+    return(df[[var]]^pow)
+  }
+
+  # Simple term
+  return(df[[gsub("I\\(|\\)", "", name)]])
+}
+
+# Precompute the two key design terms
+term1 <- extract_term(param_names[1], data)
+term2 <- extract_term(param_names[2], data)
+
+# Run Rejection ABC
+accepted_b1 <- c()
+accepted_b2 <- c()
+
+# Base prediction with fixed parameters
+y_pred_base <- predict(best_model, newdata = data)
+
+cat("\nRunning ABC simulations...\n")
+pb <- txtProgressBar(min = 0, max = n_sims, style = 3)
+
+for (i in 1:n_sims) {
+
+  # Sample from priors
+  b1 <- runif(1, beta1_range[1], beta1_range[2])
+  b2 <- runif(1, beta2_range[1], beta2_range[2])
+
+  # Simulate new response
+  delta <- (b1 - beta1_est) * term1 +
+           (b2 - beta2_est) * term2
+
+  y_sim <- y_pred_base + delta
+
+  # Distance metric (RSS)
+  rss <- sum((data$y - y_sim)^2)
+
+  # Rejection step
+  if (rss < epsilon) {
+    accepted_b1 <- c(accepted_b1, b1)
+    accepted_b2 <- c(accepted_b2, b2)
+  }
+
+  setTxtProgressBar(pb, i)
+}
+close(pb)
+
+cat("\nAccepted samples:", length(accepted_b1), "\n")
+cat("Acceptance rate:",
+    round(length(accepted_b1) / n_sims * 100, 3), "%\n")
+
+# Posterior Analysis & Plots
+
+if (length(accepted_b1) == 0) {
+
+  cat("\nNo samples accepted. Increase epsilon or widen priors.\n")
+
+} else {
+
+  cat("\n--- Posterior Statistics ---\n")
+
+  summarize_param <- function(name, values) {
+    cat("\n", name, ":\n", sep = "")
+    cat(" Mean:", round(mean(values), 6), "\n")
+    cat(" Median:", round(median(values), 6), "\n")
+    cat(" 95% CI:",
+        round(quantile(values, c(0.025, 0.975)), 6), "\n")
+  }
+
+  summarize_param(param_names[1], accepted_b1)
+  summarize_param(param_names[2], accepted_b2)
+
+  par(
+    mfrow = c(2, 2),
+    mar = c(4.4, 4.5, 3.6, 1.7),
+    bg = "#f7f7f7"
+  )
+
+  col1 <- "#4C72B0"
+  col2 <- "#55A868"
+  ls_col <- "#C44E52"
+  mean_col <- "#292929"
+
+  # Marginal Posterior: Parameter 1
+  hist(accepted_b1, breaks = 35, freq = FALSE,
+       col = adjustcolor(col1, alpha.f = 0.55),
+       border = NA,
+       main = paste("Posterior:", param_names[1]),
+       xlab = param_names[1])
+
+  lines(density(accepted_b1), col = col1, lwd = 2)
+  abline(v = beta1_est, col = ls_col, lty = 2, lwd = 2)
+  abline(v = mean(accepted_b1), col = mean_col, lwd = 2)
+
+  # Marginal Posterior: Parameter 2
+  hist(accepted_b2, breaks = 35, freq = FALSE,
+       col = adjustcolor(col2, alpha.f = 0.55),
+       border = NA,
+       main = paste("Posterior:", param_names[2]),
+       xlab = param_names[2])
+
+  lines(density(accepted_b2), col = col2, lwd = 2)
+  abline(v = beta2_est, col = ls_col, lty = 2, lwd = 2)
+  abline(v = mean(accepted_b2), col = mean_col, lwd = 2)
+
+  # Joint Posterior (Scatter)
+  plot(accepted_b1, accepted_b2,
+       pch = 19, cex = 0.45,
+       col = adjustcolor("#2B7A78", alpha.f = 0.35),
+       main = "Joint Posterior (Scatter)",
+       xlab = param_names[1],
+       ylab = param_names[2])
+
+  points(beta1_est, beta2_est,
+         pch = 4, col = ls_col, cex = 2, lwd = 2)
+
+  # Joint Posterior (Density)
+  smoothScatter(accepted_b1, accepted_b2,
+                colramp = colorRampPalette(c("#e9f5fa", "#4C72B0")),
+                nbin = 160,
+                main = "Joint Posterior (Density)",
+                xlab = param_names[1],
+                ylab = param_names[2])
+
+  points(beta1_est, beta2_est,
+         pch = 4, col = ls_col, cex = 2, lwd = 2)
+
+  par(mfrow = c(1, 1))
+}
+```
